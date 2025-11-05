@@ -1,0 +1,257 @@
+openapi: 3.0.0
+info:
+  title: AI Chat Portal API
+  description: REST API for AI Chat Portal with Conversation Intelligence
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000/api
+    description: Development server
+
+paths:
+  /conversations/:
+    get:
+      summary: List all conversations
+      description: Retrieve all conversations with basic information
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search conversations by title or summary
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, ended]
+          description: Filter by conversation status
+      responses:
+        '200':
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConversationList'
+
+  /conversations/{id}/:
+    get:
+      summary: Get conversation details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Conversation details with messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationDetail'
+        '404':
+          description: Conversation not found
+
+  /conversations/end/:
+    post:
+      summary: End a conversation
+      description: Mark conversation as ended and generate AI summary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - conversation_id
+              properties:
+                conversation_id:
+                  type: integer
+      responses:
+        '200':
+          description: Conversation ended with summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationDetail'
+        '400':
+          description: Invalid request or conversation already ended
+        '404':
+          description: Conversation not found
+
+  /messages/:
+    post:
+      summary: Send a message
+      description: Create new conversation or send message to existing conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - content
+              properties:
+                conversation_id:
+                  type: integer
+                  description: Optional, creates new conversation if omitted
+                content:
+                  type: string
+                stream:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: Message sent successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation_id:
+                    type: integer
+                  user_message:
+                    $ref: '#/components/schemas/Message'
+                  ai_message:
+                    $ref: '#/components/schemas/Message'
+                  conversation_title:
+                    type: string
+        '400':
+          description: Invalid request
+        '500':
+          description: AI service error
+
+  /query/:
+    post:
+      summary: Query past conversations
+      description: Ask AI questions about past conversations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - query
+              properties:
+                query:
+                  type: string
+                  description: Question about past conversations
+                conversation_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Optional list of conversation IDs to search
+                date_from:
+                  type: string
+                  format: date-time
+                  description: Optional start date filter
+                date_to:
+                  type: string
+                  format: date-time
+                  description: Optional end date filter
+      responses:
+        '200':
+          description: AI-generated answer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer:
+                    type: string
+                  relevant_excerpts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        conversation_id:
+                          type: integer
+                        excerpt:
+                          type: string
+                        context:
+                          type: string
+                  confidence:
+                    type: string
+                    enum: [high, medium, low]
+                  conversation_ids:
+                    type: array
+                    items:
+                      type: integer
+        '400':
+          description: Invalid request
+        '500':
+          description: Query processing error
+
+components:
+  schemas:
+    ConversationList:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        status:
+          type: string
+          enum: [active, ended]
+        created_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        message_count:
+          type: integer
+
+    ConversationDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        status:
+          type: string
+          enum: [active, ended]
+        created_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        summary:
+          type: string
+        key_topics:
+          type: array
+          items:
+            type: string
+        sentiment:
+          type: string
+        message_count:
+          type: integer
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+        content:
+          type: string
+        sender:
+          type: string
+          enum: [user, ai]
+        timestamp:
+          type: string
+          format: date-time
+        tokens_used:
+          type: integer
+          nullable: true
+
